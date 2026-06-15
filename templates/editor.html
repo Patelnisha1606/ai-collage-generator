@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Collage Editor</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background: #0d0d0d;
+            color: #f0f0f0;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 30px 20px 60px;
+        }
+
+        .header {
+            text-align: center;
+            margin-bottom: 32px;
+        }
+        .header h1 {
+            font-size: 2rem;
+            font-weight: 800;
+            background: linear-gradient(135deg, #ff6b6b, #ffd93d, #6bcb77, #4d96ff);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+        .header p {
+            color: #888;
+            margin-top: 8px;
+            font-size: 0.95rem;
+        }
+
+        .badge {
+            display: inline-block;
+            background: rgba(77, 150, 255, 0.15);
+            border: 1px solid rgba(77, 150, 255, 0.4);
+            color: #4d96ff;
+            border-radius: 20px;
+            padding: 4px 14px;
+            font-size: 0.8rem;
+            font-weight: 600;
+            margin-bottom: 20px;
+        }
+
+        #loading {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 16px;
+            margin-top: 80px;
+        }
+        .spinner {
+            width: 48px; height: 48px;
+            border: 4px solid rgba(255,255,255,0.1);
+            border-top-color: #4d96ff;
+            border-radius: 50%;
+            animation: spin 0.8s linear infinite;
+        }
+        @keyframes spin { to { transform: rotate(360deg); } }
+
+        #main-content { display: none; width: 100%; max-width: 900px; }
+
+        .info-bar {
+            display: flex;
+            gap: 12px;
+            flex-wrap: wrap;
+            margin-bottom: 24px;
+            justify-content: center;
+        }
+        .info-chip {
+            background: rgba(255,255,255,0.06);
+            border: 1px solid rgba(255,255,255,0.12);
+            border-radius: 12px;
+            padding: 8px 16px;
+            font-size: 0.82rem;
+        }
+        .info-chip span { color: #aaa; }
+        .info-chip strong { color: #fff; margin-left: 4px; }
+
+        /* ---- Workspace ---- */
+        #workspace-wrap {
+            position: relative;
+            width: 100%;
+            border-radius: 16px;
+            overflow: hidden;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.6);
+            background: #1a1a1a;
+        }
+
+        /* The template image is always on top (z-index: 10) */
+        #template-img {
+            display: block;
+            width: 100%;
+            height: auto;
+            position: relative;
+            z-index: 10;
+            /* Make transparent areas visible through to user images below */
+            mix-blend-mode: normal;
+            pointer-events: none;
+        }
+
+        /* User images sit absolutely BEHIND the template */
+        .slot-img {
+            position: absolute;
+            object-fit: cover;
+            z-index: 5;
+            cursor: pointer;
+            transition: filter 0.2s;
+        }
+        .slot-img:hover { filter: brightness(1.1); }
+
+        /* Change-image button overlay on hover */
+        .slot-overlay {
+            position: absolute;
+            z-index: 8;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            opacity: 0;
+            transition: opacity 0.2s;
+            cursor: pointer;
+            background: rgba(0,0,0,0.45);
+            border-radius: 6px;
+        }
+        .slot-overlay:hover { opacity: 1; }
+        .slot-overlay label {
+            background: rgba(255,255,255,0.9);
+            color: #111;
+            padding: 8px 16px;
+            border-radius: 20px;
+            font-weight: 700;
+            font-size: 0.8rem;
+            cursor: pointer;
+            pointer-events: all;
+        }
+        .slot-overlay input { display: none; }
+
+        /* Controls */
+        #controls {
+            display: flex;
+            gap: 14px;
+            justify-content: center;
+            margin-top: 28px;
+            flex-wrap: wrap;
+        }
+
+        .btn {
+            padding: 14px 32px;
+            border: none;
+            border-radius: 30px;
+            font-size: 1rem;
+            font-weight: 700;
+            cursor: pointer;
+            transition: all 0.2s;
+            text-decoration: none;
+        }
+        .btn-download {
+            background: linear-gradient(135deg, #2ed573, #1abc9c);
+            color: #fff;
+            box-shadow: 0 6px 24px rgba(46, 213, 115, 0.35);
+        }
+        .btn-download:hover { transform: translateY(-2px); box-shadow: 0 10px 30px rgba(46,213,115,0.45); }
+        .btn-view {
+            background: rgba(255,255,255,0.08);
+            color: #fff;
+            border: 1px solid rgba(255,255,255,0.2);
+        }
+        .btn-view:hover { background: rgba(255,255,255,0.15); }
+
+        canvas { display: none; }
+
+        .hint { color: #666; font-size: 0.82rem; margin-top: 16px; text-align: center; }
+    </style>
+</head>
+<body>
+
+<div class="header">
+    <div class="badge">AI Collage Editor</div>
+    <h1>Your Collage is Ready!</h1>
+    <p>Your uploaded images have been automatically placed into the best matching template.<br>
+       Hover over any photo to swap it. Then download your final collage.</p>
+</div>
+
+<div id="loading">
+    <div class="spinner"></div>
+    <p style="color:#666">Loading your collage...</p>
+</div>
+
+<div id="main-content">
+    <div class="info-bar" id="info-bar"></div>
+
+    <div id="workspace-wrap">
+        <img id="template-img" src="" alt="Collage Template" crossorigin="anonymous">
+        <!-- User image slots injected here -->
+    </div>
+
+    <div id="controls">
+        <button class="btn btn-download" id="btn-download">⬇ Download Collage</button>
+        <a class="btn btn-view" id="btn-direct" href="#" target="_blank">🖼 View Final Image</a>
+    </div>
+    <p class="hint">Hover over any photo slot to swap the image. Changes render instantly.</p>
+</div>
+
+<canvas id="render-canvas"></canvas>
+
+<script>
+    const pathParts = window.location.pathname.split('/');
+    const sessionId = pathParts[pathParts.length - 1];
+
+    const loading = document.getElementById('loading');
+    const mainContent = document.getElementById('main-content');
+    const templateImg = document.getElementById('template-img');
+    const workspaceWrap = document.getElementById('workspace-wrap');
+    const infoBar = document.getElementById('info-bar');
+
+    // Track original image dimensions & scale
+    let origW = 1200, origH = 1200, scaleX = 1, scaleY = 1;
+    let sessionHoles = [];      // original pixel coords from backend
+    let sessionUserImages = []; // web URLs of user images from backend
+
+    fetch(`/api/session/${sessionId}`)
+        .then(r => r.json())
+        .then(data => {
+            if (data.status === 'error') {
+                loading.innerHTML = '<p style="color:#e74c3c">Session not found or expired.</p>';
+                return;
+            }
+            loading.style.display = 'none';
+            mainContent.style.display = 'block';
+
+            // Info chips
+            const chips = [
+                { label: 'Theme', value: data.theme?.theme || '—' },
+                { label: 'Template', value: data.style_name || '—' },
+                { label: 'Image Slots', value: data.image_input_count || '—' },
+            ];
+            chips.forEach(c => {
+                const el = document.createElement('div');
+                el.className = 'info-chip';
+                el.innerHTML = `<span>${c.label}:</span><strong>${c.value}</strong>`;
+                infoBar.appendChild(el);
+            });
+
+            // Direct link to pre-built collage
+            if (data.output_url) {
+                document.getElementById('btn-direct').href = data.output_url;
+            }
+
+            sessionHoles = data.holes || [];
+            sessionUserImages = data.user_images || [];
+
+            // Load template image, then create slots
+            templateImg.onload = () => {
+                origW = templateImg.naturalWidth;
+                origH = templateImg.naturalHeight;
+                buildSlots();
+            };
+            templateImg.onerror = () => {
+                loading.innerHTML = '<p style="color:#e74c3c">Failed to load template image.</p>';
+            };
+            templateImg.src = data.template_url;
+        })
+        .catch(() => {
+            loading.innerHTML = '<p style="color:#e74c3c">Error loading editor. Check the server.</p>';
+        });
+
+    function computeScale() {
+        scaleX = workspaceWrap.offsetWidth / origW;
+        scaleY = scaleX * (origH / origW);  // keep aspect ratio
+    }
+
+    function buildSlots() {
+        computeScale();
+        // Remove old slots
+        workspaceWrap.querySelectorAll('.slot-img, .slot-overlay').forEach(el => el.remove());
+
+        sessionHoles.forEach((hole, idx) => {
+            const [x, y, w, h] = hole;
+            const sx = x * scaleX, sy = y * scaleY;
+            const sw = w * scaleX, sh = h * scaleY;
+
+            // User image element
+            const img = document.createElement('img');
+            img.className = 'slot-img';
+            img.id = `slot-img-${idx}`;
+            img.crossOrigin = 'anonymous';
+            img.style.left = sx + 'px';
+            img.style.top  = sy + 'px';
+            img.style.width  = sw + 'px';
+            img.style.height = sh + 'px';
+            img.src = sessionUserImages[idx % sessionUserImages.length] || '';
+            workspaceWrap.appendChild(img);
+
+            // Hover overlay for swapping
+            const overlay = document.createElement('div');
+            overlay.className = 'slot-overlay';
+            overlay.style.left = sx + 'px';
+            overlay.style.top  = sy + 'px';
+            overlay.style.width  = sw + 'px';
+            overlay.style.height = sh + 'px';
+
+            const lbl = document.createElement('label');
+            lbl.textContent = '🔄 Swap Image';
+            const input = document.createElement('input');
+            input.type = 'file';
+            input.accept = 'image/*';
+            input.onchange = e => {
+                const file = e.target.files[0];
+                if (!file) return;
+                const reader = new FileReader();
+                reader.onload = ev => { img.src = ev.target.result; };
+                reader.readAsDataURL(file);
+            };
+            lbl.appendChild(input);
+            overlay.appendChild(lbl);
+            workspaceWrap.appendChild(overlay);
+        });
+    }
+
+    window.addEventListener('resize', () => { computeScale(); buildSlots(); });
+
+    // ---- Download Logic ----
+    document.getElementById('btn-download').addEventListener('click', () => {
+        const canvas = document.getElementById('render-canvas');
+        canvas.width = origW;
+        canvas.height = origH;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, origW, origH);
+
+        const slotImgs = workspaceWrap.querySelectorAll('.slot-img');
+        let toLoad = slotImgs.length, loaded = 0;
+
+        if (toLoad === 0) { drawTemplate(); return; }
+
+        slotImgs.forEach((sImg, idx) => {
+            const [x, y, w, h] = sessionHoles[idx] || [0, 0, origW, origH];
+            const off = new Image();
+            off.crossOrigin = 'anonymous';
+            off.onload = () => {
+                // object-fit: cover equivalent
+                const imgRatio = off.naturalWidth / off.naturalHeight;
+                const slotRatio = w / h;
+                let sx, sy, sw, sh;
+                if (imgRatio > slotRatio) {
+                    sh = off.naturalHeight;
+                    sw = sh * slotRatio;
+                    sx = (off.naturalWidth - sw) / 2;
+                    sy = 0;
+                } else {
+                    sw = off.naturalWidth;
+                    sh = sw / slotRatio;
+                    sx = 0;
+                    sy = (off.naturalHeight - sh) / 2;
+                }
+                ctx.drawImage(off, sx, sy, sw, sh, x, y, w, h);
+                loaded++;
+                if (loaded === toLoad) drawTemplate();
+            };
+            off.onerror = () => { loaded++; if (loaded === toLoad) drawTemplate(); };
+            off.src = sImg.src;
+        });
+
+        function drawTemplate() {
+            const tmpl = new Image();
+            tmpl.crossOrigin = 'anonymous';
+            tmpl.onload = () => {
+                ctx.drawImage(tmpl, 0, 0, origW, origH);
+                const link = document.createElement('a');
+                link.download = 'ai_collage.jpg';
+                link.href = canvas.toDataURL('image/jpeg', 0.95);
+                link.click();
+            };
+            tmpl.src = templateImg.src;
+        }
+    });
+</script>
+</body>
+</html>

@@ -1,0 +1,14 @@
+fastapi==0.111.0
+uvicorn==0.29.0
+python-multipart==0.0.9
+Pillow==10.3.0
+opencv-python==4.9.0.80
+fastapi
+uvicorn
+python-multipart
+Pillow
+opencv-python
+numpy
+imagehash
+scikit-image
+opencv-contrib-python

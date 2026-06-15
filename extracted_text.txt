@@ -1,0 +1,6 @@
+--- Other matches ---
+sk-SK
+sk-SK
+sk-labels
+--- Generic API key patterns ---
+4. Move Secrets to `.env`\\n\\nUse:\\n\\n```env\\nAPI_KEY=xxxxx\\nDATABASE_URL=xxxxx\\n```\\n\\nand load wi
